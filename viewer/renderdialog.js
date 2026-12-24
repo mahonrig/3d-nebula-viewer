@@ -79,6 +79,46 @@ export function createRenderDialog(app) {
     if (plan.timed) plan.gaps.splice(i - 1, 2, tidy(Math.min(60, plan.gaps[i - 1] + plan.gaps[i]))); else spread();
     draw();
   }
+  // Reordering moves the views; the timings stay where they are, and whatever lands first or last is the start or end
+  function moveKey(from, to) {
+    stopPreview();
+    if (from !== to) plan.keys.splice(to, 0, ...plan.keys.splice(from, 1));
+    draw();
+  }
+  // Drag a card by any free part of it with a mouse, or by its grip on a touch screen, where the rest of the list scrolls
+  let drag = null;
+  const list = $("rvKeys"), body = $("rvBody");
+  list.addEventListener("pointerdown", (e) => {
+    const row = e.target.closest(".key"), grip = e.target.closest(".grip");
+    if (drag || !row || e.button !== 0 || !grip && (e.pointerType === "touch" || e.target.closest("button"))) return;
+    const from = plan.keys.findIndex((k) => k.row === row);
+    e.preventDefault(); if (document.activeElement) document.activeElement.blur();     // a half-typed timing is taken first, which redraws the list
+    stopPreview(); list.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, from, to: from, y0: e.clientY, y: e.clientY, scroll0: body.scrollTop, tops: plan.keys.map((k) => k.row.offsetTop) };
+    list.classList.add("dragging"); plan.keys[from].row.classList.add("held"); drag.raf = requestAnimationFrame(dragFrame);
+  });
+  function dragFrame() {
+    const d = drag, b = body.getBoundingClientRect(), edge = 40;
+    const push = d.y < b.top + edge ? d.y - b.top - edge : d.y > b.bottom - edge ? d.y - b.bottom + edge : 0;
+    if (push && Math.abs(d.y - d.y0) > 4) body.scrollTop += Math.max(-10, Math.min(10, push / 4));       // scroll when held near an edge
+    const n = plan.keys.length, at = Math.max(d.tops[0], Math.min(d.tops[n - 1], d.tops[d.from] + d.y - d.y0 + body.scrollTop - d.scroll0));
+    d.to = d.tops.reduce((best, t, i) => Math.abs(t - at) < Math.abs(d.tops[best] - at) ? i : best, 0);
+    plan.keys.forEach((k, i) => {
+      const slot = i === d.from ? d.to : i > d.from && i <= d.to ? i - 1 : i < d.from && i >= d.to ? i + 1 : i;
+      k.row.style.transform = `translateY(${(i === d.from ? at : d.tops[slot]) - d.tops[i]}px)`; k.nameEl.textContent = name(slot);
+    });
+    d.raf = requestAnimationFrame(dragFrame);
+  }
+  function endDrag(keep) {
+    if (!drag) return;
+    const d = drag; drag = null; cancelAnimationFrame(d.raf); list.classList.remove("dragging");
+    if (list.hasPointerCapture(d.id)) list.releasePointerCapture(d.id);
+    moveKey(d.from, keep ? d.to : d.from);
+  }
+  list.addEventListener("pointermove", (e) => { if (drag && e.pointerId === drag.id) drag.y = e.clientY; });
+  list.addEventListener("pointerup", (e) => { if (drag && e.pointerId === drag.id) { drag.y = e.clientY; cancelAnimationFrame(drag.raf); dragFrame(); endDrag(true); } });
+  list.addEventListener("pointercancel", (e) => { if (drag && e.pointerId === drag.id) endDrag(false); });
+
   function secsInput(value, min, label, set) {
     const inp = el("input", { type: "number", min, max: 60, step: 0.1, value: value.toFixed(1), inputMode: "decimal" });
     inp.setAttribute("aria-label", label);
@@ -86,7 +126,7 @@ export function createRenderDialog(app) {
     return inp;
   }
   function draw() {                                // the list, rebuilt after each change
-    const list = $("rvKeys"); list.textContent = "";
+    list.textContent = "";
     plan.keys.forEach((k, i) => {
       const last = i === plan.keys.length - 1;
       const set = el("button", { type: "button", textContent: "Set to current view" }), go = el("button", { type: "button", textContent: "Go to" });
@@ -95,8 +135,13 @@ export function createRenderDialog(app) {
       const acts = el("div", { className: "acts" }, set, go);
       if (i > 0 && !last) { const x = el("button", { type: "button", textContent: "✕", className: "x", title: "Delete" }); x.setAttribute("aria-label", "Delete " + name(i).toLowerCase()); x.addEventListener("click", () => dropKey(i)); acts.append(x); }
       set.setAttribute("aria-label", "Set " + name(i).toLowerCase() + " to current view"); go.setAttribute("aria-label", "Go to " + name(i).toLowerCase());
-      k.tagEl = el("span", { className: "tag" });
-      k.row = el("li", { className: "key" }, el("span", { className: "thumb" }, k.thumb), el("div", { className: "what" }, el("div", { className: "name" }, name(i), k.tagEl), acts));
+      k.nameEl = el("span", { textContent: name(i) }); k.tagEl = el("span", { className: "tag" });
+      const grip = el("button", { type: "button", className: "grip", textContent: "⠿", title: "Drag to reorder" });
+      grip.setAttribute("aria-label", "Move " + name(i).toLowerCase() + ": drag, or press the up and down arrow keys");
+      grip.addEventListener("keydown", (e) => { const to = i + (e.key === "ArrowUp" ? -1 : e.key === "ArrowDown" ? 1 : 0);
+        if (to === i) return; e.preventDefault(); if (to < 0 || to >= plan.keys.length) return;
+        moveKey(i, to); plan.keys[to].row.querySelector(".grip").focus(); });
+      k.row = el("li", { className: "key" }, el("span", { className: "thumb" }, k.thumb), el("div", { className: "what" }, el("div", { className: "name" }, k.nameEl, k.tagEl, grip), acts));
       list.append(k.row);
       if (last) return;
       if (i === plan.keys.length - 2) { const add = el("button", { type: "button", id: "rvAdd", textContent: "+ Add keyframe from current view" }); add.addEventListener("click", addKey); list.append(el("li", { className: "add" }, add)); }
@@ -212,7 +257,7 @@ export function createRenderDialog(app) {
     app.showFrame(true); app.layout(); if (opener) opener.focus({ preventScroll: true });
   }
   $("rvClose").addEventListener("click", hide);
-  addEventListener("keydown", (e) => { if (open && e.key === "Escape") hide(); });
+  addEventListener("keydown", (e) => { if (!open || e.key !== "Escape") return; if (drag) endDrag(false); else hide(); });
   $("rvPreview").addEventListener("click", () => preview ? stopPreview() : startPreview());
   $("rvGo").addEventListener("click", render);
   $("rvSave").addEventListener("click", async () => { if (blob) $("rvNote").textContent = await save(); });
