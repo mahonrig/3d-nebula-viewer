@@ -71,6 +71,13 @@
   #rvKeys .acts { display: flex; gap: 6px; }
   #rvKeys .acts button:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   #rvKeys .acts .x { width: 32px; padding: 6px 0; }
+  #rvKeys .key { position: relative; cursor: grab; user-select: none; -webkit-user-select: none; }
+  #rvKeys .name { display: flex; align-items: center; }
+  #renderDlg #rvKeys .grip { margin: -6px -4px -6px auto; padding: 0; width: 40px; height: 30px; border: 0; background: none; color: #9ab; font-size: 17px; line-height: 1; cursor: grab; touch-action: none; }
+  #rvKeys.dragging, #rvKeys.dragging * { cursor: grabbing !important; }
+  #rvKeys.dragging .key { transition: transform .15s; }
+  #rvKeys.dragging .key.held { transition: none; z-index: 2; border-color: #9cf; box-shadow: 0 8px 24px rgba(0,0,0,.6); }
+  @media (prefers-reduced-motion: reduce) { #rvKeys.dragging .key { transition: none; } }
   #rvKeys .gap { display: flex; align-items: center; height: 40px; padding-left: 30px; color: #aab; }
   #rvKeys .line { width: 2px; height: 100%; background: #3a4560; margin-right: 30px; }
   #renderDlg .gap label, #rvHold { margin: 0; }
