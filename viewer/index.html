@@ -40,6 +40,67 @@
   #panel .links { margin: 12px 0 0; }
   #panel .links a { color: #9cf; }
   #panel .note { font-size: 11px; opacity: .75; margin-top: 4px; line-height: 1.35; }
+  /* the video dialog: docked at the side, or along the bottom on small screens, so the view stays in reach */
+  body.rendering #panel, body.rendering #uibar, body.rendering #hint, body.rendering #credit, body.rendering #toast { display: none !important; }
+  #rvStage { position: fixed; left: 0; top: 0; overflow: hidden; pointer-events: none; z-index: 4; }
+  #rvFrame { position: absolute; outline: 1.5px solid #fff; box-shadow: 0 0 0 4000px rgba(0,0,0,.55); }
+  #rvFrameSize { position: absolute; left: 8px; top: 8px; font-size: 11px; background: rgba(10,12,20,.75); padding: 2px 7px; border-radius: 5px; }
+  #rvHint { position: absolute; left: 14px; bottom: 12px; max-width: 210px; font-size: 12px; color: #bbc; }
+  #renderDlg { position: fixed; right: 0; top: 0; bottom: 0; width: min(440px, 50vw); z-index: 6; box-sizing: border-box; background: #0e111c; border-left: 1px solid #333; display: flex; flex-direction: column; }
+  #renderDlg * { box-sizing: border-box; }
+  #renderDlg button { flex: none; padding: 6px 10px; white-space: nowrap; }
+  #renderDlg button:disabled, #openRender:disabled { opacity: .45; cursor: default; }
+  #renderDlg :focus-visible { outline: 2px solid #9cf; outline-offset: 1px; }
+  #renderDlg header { display: flex; align-items: center; padding: 14px 18px 10px; }
+  #renderDlg h2 { margin: 0; font-size: 17px; color: #fff; flex: 1; }
+  #renderDlg #rvClose { width: 36px; height: 36px; padding: 0; border-radius: 18px; }
+  #rvTop { padding: 0 18px 12px; border-bottom: 1px solid #262c3c; }
+  #rvTop label { margin: 0 0 4px; color: #aab; }
+  #rvSize { width: 100%; background: #1a1e2c; color: #eef; border: 1px solid #445; border-radius: 6px; padding: 8px; font: inherit; font-size: 14px; }
+  #rvBody { flex: 1; min-height: 0; overflow-y: auto; padding: 12px 18px; }
+  #rvBody h3 { margin: 0 0 8px; font-size: 13px; color: #fff; }
+  #rvKeys { list-style: none; margin: 0; padding: 0; }
+  #rvKeys .key { display: flex; gap: 12px; align-items: center; padding: 8px; background: #161b29; border: 1px solid #2a3145; border-radius: 9px; }
+  #rvKeys .key.sel { border-color: #5b84cc; background: #1a2438; }
+  #rvKeys .thumb { flex: none; min-width: 46px; min-height: 72px; display: grid; place-items: center; }
+  #rvKeys canvas { border-radius: 5px; background: #000; }
+  #rvKeys .what { flex: 1; min-width: 0; }
+  #rvKeys .name { font-weight: 600; color: #fff; font-size: 14px; margin-bottom: 7px; }
+  #rvKeys .tag { font-weight: 400; font-size: 12px; color: #9ab; margin-left: 8px; }
+  #rvKeys .sel .tag { color: #9cf; }
+  #rvKeys .acts { display: flex; gap: 6px; }
+  #rvKeys .acts button:first-child { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #rvKeys .acts .x { width: 32px; padding: 6px 0; }
+  #rvKeys .gap { display: flex; align-items: center; height: 40px; padding-left: 30px; color: #aab; }
+  #rvKeys .line { width: 2px; height: 100%; background: #3a4560; margin-right: 30px; }
+  #renderDlg .gap label, #rvHold { margin: 0; }
+  #renderDlg input { width: 58px; background: #1a1e2c; color: #fff; border: 1px solid #445; border-radius: 6px; padding: 4px 6px; font: inherit; text-align: center; margin: 0 4px; appearance: textfield; }
+  #renderDlg input::-webkit-inner-spin-button { display: none; }
+  #rvKeys .add { padding-top: 8px; }
+  #renderDlg #rvAdd { width: 100%; border-style: dashed; color: #9cf; padding: 8px; background: none; }
+  #renderDlg footer { padding: 12px 18px 16px; border-top: 1px solid #262c3c; }
+  #rvTime { display: flex; justify-content: space-between; align-items: center; gap: 8px; color: #aab; margin-bottom: 10px; }
+  #rvTotal { color: #fff; font-weight: 600; font-variant-numeric: tabular-nums; }
+  #rvActs { display: flex; gap: 8px; }
+  #renderDlg #rvActs button { flex: 1; padding: 10px; font-size: 14px; }
+  #renderDlg #rvGo { flex: 1.6; background: #2f4f86; border-color: #5b84cc; color: #fff; font-weight: 600; }
+  #rvNote { font-size: 11.5px; color: #99a; margin: 9px 0 0; }
+  #rvJob { display: none; }
+  #renderDlg.busy #rvTop, #renderDlg.busy #rvBody { opacity: .4; }
+  #renderDlg.busy #rvTime, #renderDlg.busy #rvActs, #renderDlg.busy #rvNote { display: none; }
+  #renderDlg.busy #rvJob { display: block; }
+  #rvBar { width: 100%; height: 8px; accent-color: #5b84cc; }
+  #rvJob div { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; font-variant-numeric: tabular-nums; }
+  @media (max-width: 700px) and (orientation: portrait) {
+    #renderDlg { left: 0; top: auto; width: 100%; height: 60%; border-left: 0; border-top: 1px solid #333; border-radius: 14px 14px 0 0; }
+    #renderDlg header { padding: 10px 14px 6px; }
+    #rvTop { padding: 0 14px 10px; display: flex; align-items: center; gap: 10px; }
+    #rvTop label { margin: 0; }
+    #rvBody { padding: 10px 14px; }
+    #renderDlg footer { padding: 9px 14px 12px; }
+    #renderDlg select, #renderDlg input { font-size: 16px; }
+    #rvNote { margin-top: 7px; font-size: 11px; }
+  }
 </style>
 </head>
 <body>
@@ -88,12 +149,9 @@
     <button id="toggleSky" data-for="nebula">Sky</button>
     <button id="toggleDetail" class="on" data-for="mw" hidden title="Adds the photo's own fine glow near the head-on view; it fades out as you orbit">Photo detail</button>
   </div>
-  <label>Phone lock-screen video</label>
   <div class="row">
-    <button id="recVid">Record lock-screen video</button>
-    <button id="saveVid" hidden>Save video</button>
+    <button id="openRender" disabled>Render video</button>
   </div>
-  <div id="recMsg" class="note">14 s portrait MP4 (1080×2340) for a phone lock screen: a slow orbit that settles on the head-on view. Uses your current sliders, stars and sky. Takes a few minutes; keep this tab in front.</div>
   <p class="links"><a href="https://github.com/mahonrig/3d-nebula-viewer/blob/main/CREDITS.md" target="_blank" rel="noopener">Credits, licenses and source</a></p>
 </div>
 <div id="hint">Drag to orbit freely, scroll to zoom.<br><span id="perf"></span></div>
@@ -103,6 +161,18 @@
   <button id="btnFS" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
 </div>
 <div id="toast"></div>
+<div id="rvStage" hidden><div id="rvFrame"><span id="rvFrameSize"></span></div><div id="rvHint">Drag to orbit, scroll to zoom. The bright area is what the video captures.</div></div>
+<div id="renderDlg" role="dialog" aria-labelledby="rvTitle" hidden>
+  <header><h2 id="rvTitle">Render video</h2><button id="rvClose" type="button" aria-label="Close">✕</button></header>
+  <div id="rvTop"><label for="rvSize">Size</label><select id="rvSize"></select></div>
+  <div id="rvBody"><h3>Keyframes</h3><ol id="rvKeys"></ol></div>
+  <footer>
+    <div id="rvTime"><label id="rvHold"></label><span>Total <span id="rvTotal"></span></span></div>
+    <div id="rvActs"><button id="rvPreview" type="button">▶ Preview</button><button id="rvSave" type="button" hidden>Save again</button><button id="rvGo" type="button">Render video</button></div>
+    <p id="rvNote" role="status"></p>
+    <div id="rvJob"><progress id="rvBar" max="1" value="0"></progress><div><span id="rvMsg"></span><button id="rvStop" type="button">Stop</button></div></div>
+  </footer>
+</div>
 <script type="module" src="./main.js"></script>
 </body>
 </html>

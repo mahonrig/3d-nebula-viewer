@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { recordVideo, VIDEO } from "./recvideo.js";
+import { createRenderDialog } from "./renderdialog.js";
 import { createMilkyWay, mwFov, MW_HOME } from "./milkyway.js";
 import { createCrab } from "./crab.js";
 
@@ -783,10 +783,10 @@ async function loadScene(name) {
   const token = ++loadToken, info = SCENES[name]; sceneName = name; if (info.gal) orientSky(name);
   setLens();
   $("scene").value = name; $("title").textContent = info.title; $("blurb").textContent = info.blurb; $("credit").textContent = info.credit;
-  $("status").textContent = "Loading simulation…";
+  $("status").textContent = "Loading simulation…"; $("openRender").disabled = true;
   if (cur) { disposeScene(cur); cur = null; }
   if (mw) { mwOn = false; mw.clear(); }
-  const remember = () => { const u = new URL(location.href); u.searchParams.set("scene", name); history.replaceState(null, "", u); $("status").textContent = ""; };
+  const remember = () => { const u = new URL(location.href); u.searchParams.set("scene", name); history.replaceState(null, "", u); $("status").textContent = ""; $("openRender").disabled = false; };
   if (info.milkyWay) {
     renderer.clear();
     mw = mwMade[mwKind()] ||= (info.kind === "crab" ? createCrab : createMilkyWay)(renderer); syncMW();
@@ -864,7 +864,14 @@ async function loadScene(name) {
   window.__view = () => ({ p: camera.position.toArray().map((x) => +x.toFixed(3)), t: controls.target.toArray(), auto });
 })().catch(fail);
 
-addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; if (isMW()) camera.fov = mwFov(camera.aspect); camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+// the live view fills the window, or the space beside the video dialog while that is open
+function layout() {
+  if (video.isRendering()) { video.place(); return; }
+  const v = video.isOpen() ? video.view() : { w: innerWidth, h: innerHeight };
+  camera.aspect = v.w / v.h; camera.fov = v.fov || (isMW() ? mwFov(camera.aspect) : FOV);
+  camera.updateProjectionMatrix(); renderer.setSize(v.w, v.h); window.__force = true;
+}
+addEventListener("resize", () => layout());
 let lastT = 0, fpsT = 0, fpsN = 0, lastState = "";
 function loopFn(tNow) {
   // frame time while moving drives the resolution used for moving frames (cost goes with the pixel count)
@@ -876,7 +883,8 @@ function loopFn(tNow) {
   }
   lastState = PERF.drew ? PERF.state : ""; PERF.drew = false;
   fpsN++; if (tNow - fpsT > 500) { PERF.fps = fpsN * 1000 / (tNow - fpsT); fpsT = tNow; fpsN = 0; showPerf(); }
-  if (auto) {
+  if (video.tick()) { /* the video preview moves the camera */ }
+  else if (auto) {
     const t = (performance.now() - t0) / 1000, az = orbit.az + t * 0.12, el = Math.max(-1.45, Math.min(1.45, orbit.el + 0.25 * Math.sin(t * 0.07))), c = controls.target;
     camera.position.set(c.x + orbit.r * Math.sin(az) * Math.cos(el), c.y + orbit.r * Math.sin(el), c.z + orbit.r * Math.cos(az) * Math.cos(el));
     camera.lookAt(c);
@@ -885,36 +893,22 @@ function loopFn(tNow) {
   sky.position.copy(camera.position);      // at infinity
   renderer.render(scene, camera);
 }
-renderer.setAnimationLoop(loopFn);
 
-// ---- lock-screen video (portrait MP4, rendered at full quality frame by frame on this GPU) ----
-for (const [k, f] of [["vidw", "W"], ["vidh", "H"], ["vidsecs", "secs"], ["vidfps", "fps"]]) if (qs.has(k)) VIDEO[f] = +qs.get(k);
-let vidBlob = null, vidCtx = null;
-const vidName = () => sceneName + "-lockscreen-" + VIDEO.W + "x" + VIDEO.H + ".mp4";
-async function saveVideo() {
-  const dl = window.claude && window.claude.use ? await window.claude.use("downloads").catch(() => null) : null;
-  if (dl) {
-    try { await dl.save({ filename: vidName(), data: vidBlob }); $("recMsg").textContent = "Saved. Copy it to the phone and pick it under Wallpaper → Lock screen → video."; }
-    catch (e) { $("recMsg").textContent = "Not saved (" + (e && e.code || e) + "). Press Save video to try again."; $("saveVid").hidden = false; }
-    return;
-  }
-  const a = document.createElement("a"); a.href = URL.createObjectURL(vidBlob); a.download = vidName(); document.body.appendChild(a); a.click(); a.remove();
-  $("recMsg").textContent = "Saved to your downloads.";
-}
-window.__vidBlob = () => vidBlob;
-$("saveVid").addEventListener("click", () => { if (vidBlob) saveVideo(); });
-$("recVid").addEventListener("click", async () => {
-  if (vidCtx) { vidCtx.cancelled = true; return; }
-  const oldMode = PERF.mode;
-  vidCtx = { renderer, scene, camera, sky, cancelled: false, draw: mwOn ? () => mw.draw(camera, undefined, 1, false) : null,
-    stopLoop: () => renderer.setAnimationLoop(null), startLoop: () => renderer.setAnimationLoop(loopFn),
-    setFull: (on) => { PERF.mode = on ? "full" : oldMode; }, progress: (t) => { $("recMsg").textContent = t; } };
-  $("recVid").textContent = "Stop recording"; $("saveVid").hidden = true; vidBlob = null;
-  try {
-    vidBlob = await recordVideo(vidCtx, mwOn ? { ...VIDEO, fov: mwFov(1, 0.5), from: { az: -1.0, el: 0.3, dist: 5.5 }, to: { az: 0, el: 0, dist: MW_HOME } } : VIDEO);   // the same move with a longer lens, ending at the photo's own viewpoint
-    window.__vidDone = true;
-    $("recMsg").textContent = "Done (" + (vidBlob.size / 1e6).toFixed(1) + " MB)."; $("saveVid").hidden = false;
-    await saveVideo();
-  } catch (e) { $("recMsg").textContent = "Stopped: " + (e && e.message || e); window.__vidDone = "error"; }
-  vidCtx = null; $("recVid").textContent = "Record lock-screen video";
-});
+// ---- video renderer (MP4, drawn at full quality frame by frame on this GPU) ----
+const video = createRenderDialog({ renderer, camera, controls, perf: PERF, layout, sceneName: () => sceneName,
+  // a slow orbit from the side that settles on the head-on view; the star-field scenes end at the photo's own viewpoint
+  presets: () => isMW() ? [{ az: -1.0, el: 0.3, dist: 5.5 }, { az: 0, el: 0, dist: MW_HOME }] : [{ az: -1.0, el: 0.3, dist: 2.3 }, { az: 0, el: 0, dist: 1.35 }],
+  fov: () => isMW() ? mwFov(1, 0.5) : FOV,
+  drawFull() {
+    const mode = PERF.mode; PERF.mode = "full"; window.__force = true;
+    if (mwOn) mw.draw(camera, undefined, 1, false); else { sky.position.copy(camera.position); renderer.render(scene, camera); }
+    PERF.mode = mode;
+  },
+  // the dashed photo frame is never part of a video, so it hides while one is set up
+  showFrame(on) { const v = on && $("toggleFrame").classList.contains("on"); if (cur) cur.frame.visible = v; if (mw) mw.ui.frame = v; window.__force = true; },
+  stopOrbit() { auto = false; $("tour").classList.remove("on"); },
+  stopLoop: () => renderer.setAnimationLoop(null), startLoop: () => renderer.setAnimationLoop(loopFn),
+  custom: { W: +qs.get("vidw"), H: +qs.get("vidh"), fps: +qs.get("vidfps") } });      // ?vidw=&vidh=&vidfps= for quick tests
+$("openRender").addEventListener("click", () => video.show());
+window.__video = video;
+renderer.setAnimationLoop(loopFn);
