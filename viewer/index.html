@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulated Roman nebulae in 3D</title>
+<meta name="description" content="Orbit nebulae and the heart of the Milky Way in 3D, built from Roman, Hubble and Webb photos.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Simulated Roman nebulae in 3D">
+<meta property="og:description" content="Orbit nebulae and the heart of the Milky Way in 3D, built from Roman, Hubble and Webb photos.">
+<meta property="og:url" content="https://mahonrig.github.io/3d-nebula-viewer/">
+<meta property="og:image" content="https://mahonrig.github.io/3d-nebula-viewer/preview.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #ddd; font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+  canvas { display: block; }
+  #panel { z-index: 5; position: fixed; top: 12px; left: 12px; width: min(250px, calc(100vw - 86px)); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); overflow-y: auto; box-sizing: border-box; background: rgba(10,12,20,.78); border: 1px solid #333; border-radius: 10px; padding: 12px 14px; backdrop-filter: blur(6px); }
+  #panel select { width: 100%; margin: 2px 0 10px; background: #1a1e2c; color: #dde; border: 1px solid #445; border-radius: 6px; padding: 5px 6px; font: inherit; font-size: 13px; }
+  #panel h1 { font-size: 14px; margin: 0 0 4px; color: #fff; }
+  #panel p { margin: 0 0 10px; color: #aaa; font-size: 12px; }
+  label { display: block; margin: 8px 0 2px; }
+  label span { float: right; color: #9cf; }
+  input[type=range] { width: 100%; }
+  .row { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  [hidden] { display: none !important; }
+  button { flex: 1; background: #1d2433; color: #ddd; border: 1px solid #3a4560; border-radius: 6px; padding: 6px 8px; cursor: pointer; font: inherit; }
+  button.on { background: #2f4f86; border-color: #5b84cc; color: #fff; }
+  #status { position: fixed; inset: 0; display: grid; place-items: center; color: #9ab; font-size: 15px; pointer-events: none; }
+  #hint { position: fixed; left: 12px; bottom: 10px; font-size: 11px; color: #778; }
+  #uibar { position: fixed; top: 12px; left: 12px; display: flex; gap: 8px; z-index: 10; }
+  #panel #uibar { position: sticky; top: -12px; margin: -12px -14px 6px; padding: 10px 14px 8px; background: rgba(14,17,28,.96); z-index: 1; }
+  #uibar button { flex: none; width: 44px; height: 44px; padding: 0; border-radius: 22px; background: rgba(20,26,40,.7); display: grid; place-items: center; }
+  #uibar svg { width: 22px; height: 22px; fill: none; stroke: #dde; stroke-width: 2; stroke-linecap: round; }
+  body.hideui #panel, body.hideui #hint, body.hideui #credit { display: none; }
+  body.hideui #uibar button { opacity: .55; }
+  #panel #credit { position: static; max-width: none; text-align: left; margin-top: 12px; }
+  @media (max-width: 600px) { #hint { display: none; } }
+  #toast { position: fixed; top: 64px; left: 12px; max-width: 260px; background: rgba(20,26,40,.9); border: 1px solid #3a4560; border-radius: 8px; padding: 8px 10px; font-size: 12px; display: none; z-index: 10; }
+  #credit { position: fixed; right: 12px; bottom: 10px; font-size: 11px; color: #889; text-align: right; max-width: 60vw; }
+  #panel .links { margin: 12px 0 0; }
+  #panel .links a { color: #9cf; }
+  #panel .note { font-size: 11px; opacity: .75; margin-top: 4px; line-height: 1.35; }
+</style>
+</head>
+<body>
+<div id="status">Loading simulation…</div>
+<div id="panel">
+  <label for="scene">Scene</label>
+  <select id="scene"><option value="orion">Orion Nebula</option><option value="carina">Carina Nebula</option><option value="crab">Crab Nebula</option><option value="ngc1514">NGC 1514 (Crystal Ball)</option><option value="mw_core">Milky Way: galactic centre</option><option value="mw_wide">Milky Way: wide view</option><option value="mw_tree">Milky Way: branching dust clouds</option></select>
+  <h1 id="title">Simulated nebula, fitted to the photo</h1>
+  <p id="blurb"></p>
+  <label>Brightness <span id="vExp">1.0×</span></label>
+  <input id="exp" type="range" min="0.2" max="4" step="0.1" value="1">
+  <div data-for="nebula mw">
+  <label>Dust <span id="vDust">1.0×</span></label>
+  <input id="dust" type="range" min="0" max="3" step="0.1" value="1">
+  </div>
+  <div data-for="crab" hidden>
+  <label>Filaments <span id="vFil">1.0×</span></label>
+  <input id="fil" type="range" min="0" max="3" step="0.1" value="1">
+  </div>
+  <div data-for="mw crab" hidden>
+  <label>Star brightness <span id="vMwstars">1.0×</span></label>
+  <input id="mwstars" type="range" min="0" max="3" step="0.1" value="1">
+  <label>Glow <span id="vMwglow">1.0×</span></label>
+  <input id="mwglow" type="range" min="0" max="3" step="0.1" value="1">
+  </div>
+  <div data-for="nebula">
+  <label>Dust bands <span id="vBands">1.0×</span></label>
+  <input id="bands" type="range" min="0" max="3" step="0.1" value="1">
+  <label>Photo dust lanes <span id="vLanes">2.5×</span></label>
+  <input id="lanes" type="range" min="0" max="10" step="0.5" value="2.5">
+  <label>Sky brightness <span id="vSky">1.0×</span></label>
+  <input id="skyb" type="range" min="0.2" max="4" step="0.1" value="1">
+  <label>Fine 3D detail <span id="vDet">1.0×</span></label>
+  <input id="det" type="range" min="0" max="2" step="0.1" value="1">
+  <select id="detStyle" hidden><option value="scene">Detail trained for the whole scene</option></select>
+  </div>
+  <label for="quality">Rendering</label>
+  <select id="quality"><option value="auto">Fast while moving, sharp when still</option><option value="full">Full quality always (slow)</option><option value="fast">Fast always</option></select>
+  <div class="row">
+    <button id="reset">Head-on view</button>
+    <button id="tour" class="on">Auto orbit</button>
+  </div>
+  <div class="row">
+    <button id="toggleStars" class="on">Stars</button>
+    <button id="toggleFrame" class="on">Photo frame</button>
+    <button id="toggleSky" data-for="nebula">Sky</button>
+    <button id="toggleDetail" class="on" data-for="mw" hidden title="Adds the photo's own fine glow near the head-on view; it fades out as you orbit">Photo detail</button>
+  </div>
+  <label>Phone lock-screen video</label>
+  <div class="row">
+    <button id="recVid">Record lock-screen video</button>
+    <button id="saveVid" hidden>Save video</button>
+  </div>
+  <div id="recMsg" class="note">14 s portrait MP4 (1080×2340) for a phone lock screen: a slow orbit that settles on the head-on view. Uses your current sliders, stars and sky. Takes a few minutes; keep this tab in front.</div>
+  <p class="links"><a href="https://github.com/mahonrig/3d-nebula-viewer/blob/main/CREDITS.md" target="_blank" rel="noopener">Credits, licenses and source</a></p>
+</div>
+<div id="hint">Drag to orbit freely, scroll to zoom.<br><span id="perf"></span></div>
+<div id="credit"></div>
+<div id="uibar">
+  <button id="btnUI" title="Hide or show the controls" aria-label="Hide or show the controls"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+  <button id="btnFS" title="Full screen" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
+</div>
+<div id="toast"></div>
+<script type="module" src="./main.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+Crab Nebula scene data (emis.png, glow.png, meta.json, splats.webp)
+
+These files are a modified work, made in December 2026. The filament depths come from 3dmap_XYZflux.fits in
+https://github.com/thomasorb/m1_paper by Thomas Martin, licensed under the GNU General Public License, version 3.
+The points were placed on a Hubble photo, given its colours, filled in where nothing was measured, and refined
+by a training step. These files are therefore shared under the same license, GPL-3.0 (see LICENSE.txt).
+The scripts that made them are in https://github.com/mahonrig/3d-nebula-viewer/tree/main/crab-source.
+They come without any warranty.
+
+Paper: T. Martin, D. Milisavljevic, L. Drissen, "3D mapping of the Crab Nebula with SITELLE - I. Deconvolution
+and kinematic reconstruction" (2021), https://arxiv.org/abs/2101.02709
+Photo: NASA, ESA, STScI, William Blair (JHU); image processing: Joseph DePasquale (STScI)
