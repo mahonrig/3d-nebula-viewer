@@ -1,0 +1,11 @@
+s=open('reg1.py').read().replace('.0031056','.0025789974')
+a,b=s.split('# refine on points image vs HST filaments'); exec(a)
+A=np.float32([[1,0,54],[0,1,46],[0,0,1]]); F=(np.vstack([M,[0,0,1]])@A)[:2].astype('f4')
+T=np.clip(hp(cv2.GaussianBlur(np.sqrt(H),(0,0),.8),1,8),-3,3).astype('f4'); G=np.clip(hp(g,1.7,14),-3,3).astype('f4')
+for s_ in (2,.7):
+    c1,F=cv2.findTransformECC(cv2.GaussianBlur(T,(0,0),s_),cv2.GaussianBlur(G,(0,0),s_*1.65),F,cv2.MOTION_AFFINE,(3,100,1e-6),None,1); print(s_,c1,F.tolist())
+np.save('w/M.npy',F)
+print('origin in full-res HST px',(F@np.array([600,599,1]))*2+.5)
+W=cv2.warpAffine(cv2.GaussianBlur(np.sqrt(H),(0,0),.7),F,(1932,1932)); W=np.clip(W/np.percentile(W,99),0,1)
+o=np.zeros((1932,1932,3),'u1'); o[...,1]=np.clip(g*1.2,0,255); o[...,2]=W*255; cv2.imwrite('w/reg5.jpg',o[300:1500,300:1700])
+c=cv2.imread('img/hst.jpg')[1550:1950,1850:2300]; cv2.imwrite('w/psr.jpg',cv2.resize(c,None,fx=3,fy=3))
