@@ -18,6 +18,10 @@ Orbit nebulae and the heart of the Milky Way in 3D, in your browser. The scenes 
 
 These are simulations and reconstructions, not observations. Each scene's caption says what is measured and what is modelled.
 
+## Render a video
+
+**Render video** in the side panel makes an MP4 in your browser, in widescreen or portrait. Move the view, add keyframes, set the seconds between them, and the camera glides from one to the next. Rendering uses your own graphics card, and nothing is uploaded.
+
 ## Change the viewer
 
 The code is in `viewer/`. The site that GitHub Pages serves is in `docs/`, including the scene data in `docs/data/`.
