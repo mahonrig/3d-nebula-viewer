@@ -24,7 +24,7 @@ controls.addEventListener("start", () => { dragging = true; clearTimeout(coastTi
 controls.addEventListener("end", () => { dragging = false; clearTimeout(coastTimer);
   coastTimer = setTimeout(() => { if (!dragging) { controls.enableDamping = false; controls.update(); controls.enableDamping = true; } }, 400); });
 controls.minDistance = 1.2; controls.maxDistance = 9;
-let auto = !qs.has("az"), t0 = performance.now();
+let auto = false, t0 = performance.now();
 // auto orbit circles the current focal point at the current distance, starting from the current angle
 const orbit = { r: D, az: 0, el: 0 };
 function startOrbit() {
@@ -587,7 +587,7 @@ function setLens() {
   camera.fov = far ? mwFov(camera.aspect) : FOV; camera.near = far ? 0.05 : 0.01; camera.updateProjectionMatrix();
   controls.minDistance = far ? 0.9 : 1.2; controls.maxDistance = 9;
   const o = camera.position.clone().sub(controls.target).normalize(); controls.target.set(0, 0, 0);
-  if (!qs.has("dist")) camera.position.copy(o.multiplyScalar(r)); camera.lookAt(0, 0, 0); if (auto) startOrbit();
+  if (!qs.has("dist")) camera.position.copy(o.multiplyScalar(r)); camera.lookAt(0, 0, 0);
   for (const e of document.querySelectorAll("[data-for]")) e.hidden = !e.dataset.for.split(" ").includes(kind);
 }
 let cur = null, loadToken = 0; const detPromises = {};
@@ -600,7 +600,8 @@ const sceneDefault = (n) => SCENES[n].sceneDetail ? "scene" : DEFAULT_DETAIL;
 const hasSceneDetail = (n) => !!(SCENES[n].sceneDetail || SCENES[n].sceneDetailOpt);   // trained whole-scene detail available (default or option)
 const styleFor = (style, n) => !DETAIL[style] ? sceneDefault(n) : (DETAIL[style].scene && !hasSceneDetail(n)) ? DEFAULT_DETAIL : style;
 let userStyle = null;   // a style picked by hand (or ?dstyle=) is kept across scenes where it exists   // per-region detail, further trained on side views of each nebula (sim/side_train.py, GPU)
-let sceneName = "orion";
+const DEFAULT_SCENE = "ngc1514";
+let sceneName = DEFAULT_SCENE;
 // shared small-scale 3D detail (log-encoded 8-bit atlas, 16 slices per row), tiled across the volume
 function loadDetail(style) { return DETAIL[style].scene ? loadSceneDetail(sceneName).then((d) => d.fine) : loadTex3D(DETAIL[style].file.replace("{scene}", sceneName), DETAIL[style].mix ? 4 : 1); }
 // whole-scene detail (scene_train.py): one R^3 volume over |p| < box, stored as several 8-bit atlas PNGs, plus a fine tiled grain
@@ -778,15 +779,26 @@ function syncMW() {
   if (mwOn) window.__force = true;
 }
 
+// the photo's own viewpoint, at rest
+function goHome() {
+  auto = false; $("tour").classList.remove("on");
+  controls.enableDamping = false; controls.update(); controls.enableDamping = true;   // drop what is left of a drag
+  controls.target.set(0, 0, 0); camera.position.set(0, 0, homeDist()); controls.update();
+}
+
+// every scene opens still and head-on, like the photo; ?az= picks another opening view for the first one
+let firstLoad = true;
 async function loadScene(name) {
-  if (!SCENES[name]) name = "orion";
+  if (!SCENES[name]) name = DEFAULT_SCENE;
   const token = ++loadToken, info = SCENES[name]; sceneName = name; if (info.gal) orientSky(name);
   setLens();
+  if (!(firstLoad && qs.has("az"))) goHome();
+  firstLoad = false; controls.enabled = false;   // a drag on the loading screen would spoil the opening view
   $("scene").value = name; $("title").textContent = info.title; $("blurb").textContent = info.blurb; $("credit").textContent = info.credit;
   $("status").textContent = "Loading simulation…"; $("openRender").disabled = true;
   if (cur) { disposeScene(cur); cur = null; }
   if (mw) { mwOn = false; mw.clear(); }
-  const remember = () => { const u = new URL(location.href); u.searchParams.set("scene", name); history.replaceState(null, "", u); $("status").textContent = ""; $("openRender").disabled = false; };
+  const remember = () => { const u = new URL(location.href); u.searchParams.set("scene", name); history.replaceState(null, "", u); $("status").textContent = ""; $("openRender").disabled = false; controls.enabled = true; };
   if (info.milkyWay) {
     renderer.clear();
     mw = mwMade[mwKind()] ||= (info.kind === "crab" ? createCrab : createMilkyWay)(renderer); syncMW();
@@ -839,8 +851,7 @@ async function loadScene(name) {
   toggle("toggleSky", (on) => { sky.visible = on; window.__force = true; });
   if (qs.has("sky")) { $("toggleSky").classList.add("on"); sky.visible = true; }
   toggle("tour", (on) => { auto = on; if (on) startOrbit(); });
-  $("tour").classList.toggle("on", auto);
-  $("reset").addEventListener("click", () => { auto = false; $("tour").classList.remove("on"); camera.position.set(0, 0, homeDist()); controls.target.set(0, 0, 0); controls.update(); });
+  $("reset").addEventListener("click", goHome);
   controls.addEventListener("start", () => { auto = false; $("tour").classList.remove("on"); });
   $("scene").addEventListener("change", () => loadScene($("scene").value).catch(fail));
   $("quality").value = PERF.mode; $("quality").addEventListener("change", () => { PERF.mode = $("quality").value; window.__force = true; });
@@ -849,7 +860,7 @@ async function loadScene(name) {
   if (qs.has("bstr")) { $("bands").value = qs.get("bstr"); $("vBands").textContent = (+qs.get("bstr")).toFixed(1) + "×"; }
   if (qs.has("lstr")) { $("lanes").value = qs.get("lstr"); $("vLanes").textContent = (+qs.get("lstr")).toFixed(1) + "×"; }
   if (qs.has("damp")) { $("det").value = qs.get("damp"); $("vDet").textContent = (+qs.get("damp")).toFixed(1) + "×"; }
-  await loadScene(qs.get("scene") || "orion");
+  await loadScene(qs.get("scene") || DEFAULT_SCENE);
   if (qs.has("bench")) {               // timing: render the same frame repeatedly
     const gl = renderer.getContext(), px1 = new Uint8Array(4);
     for (let i = 0; i < 3; i++) { renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px1); }
