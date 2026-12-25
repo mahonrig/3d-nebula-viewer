@@ -2,19 +2,19 @@
 
 Orbit nebulae and the heart of the Milky Way in 3D, in your browser. The scenes are built from Roman, Hubble and Webb photos.
 
-**[Open the viewer](https://mahonrig.github.io/3d-nebula-viewer/)**
+**[Open the viewer](https://offgridgalaxy.com/nebula/)**
 
 ![The Crab Nebula in the viewer](docs/preview.jpg)
 
 | Scene | Link | Download |
 |---|---|---|
-| Orion Nebula | [open](https://mahonrig.github.io/3d-nebula-viewer/?scene=orion) | 50 MB |
-| Carina Nebula | [open](https://mahonrig.github.io/3d-nebula-viewer/?scene=carina) | 61 MB |
-| Crab Nebula | [open](https://mahonrig.github.io/3d-nebula-viewer/?scene=crab) | 13 MB |
-| NGC 1514 (Crystal Ball) | [open](https://mahonrig.github.io/3d-nebula-viewer/?scene=ngc1514) | 23 MB |
-| Milky Way: galactic centre | [open](https://mahonrig.github.io/3d-nebula-viewer/?scene=mw_core) | 33 MB |
-| Milky Way: wide view | [open](https://mahonrig.github.io/3d-nebula-viewer/?scene=mw_wide) | 28 MB |
-| Milky Way: branching dust clouds | [open](https://mahonrig.github.io/3d-nebula-viewer/?scene=mw_tree) | 28 MB |
+| Orion Nebula | [open](https://offgridgalaxy.com/nebula/?scene=orion) | 50 MB |
+| Carina Nebula | [open](https://offgridgalaxy.com/nebula/?scene=carina) | 61 MB |
+| Crab Nebula | [open](https://offgridgalaxy.com/nebula/?scene=crab) | 13 MB |
+| NGC 1514 (Crystal Ball) | [open](https://offgridgalaxy.com/nebula/?scene=ngc1514) | 23 MB |
+| Milky Way: galactic centre | [open](https://offgridgalaxy.com/nebula/?scene=mw_core) | 33 MB |
+| Milky Way: wide view | [open](https://offgridgalaxy.com/nebula/?scene=mw_wide) | 28 MB |
+| Milky Way: branching dust clouds | [open](https://offgridgalaxy.com/nebula/?scene=mw_tree) | 28 MB |
 
 These are simulations and reconstructions, not observations. Each scene's caption says what is measured and what is modelled.
 
@@ -24,7 +24,7 @@ These are simulations and reconstructions, not observations. Each scene's captio
 
 ## Change the viewer
 
-The code is in `viewer/`. The site that GitHub Pages serves is in `docs/`, including the scene data in `docs/data/`.
+The code is in `viewer/`. The built site that the web server serves is in `docs/`, including the scene data in `docs/data/`.
 
 ```sh
 cd viewer
