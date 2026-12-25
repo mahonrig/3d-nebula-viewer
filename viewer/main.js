@@ -532,7 +532,8 @@ function makeStars(meta, cat, volMat, vol) {
   const pts = new THREE.Points(g, m);
   pts.renderOrder = 100; pts.frustumCulled = false;
   const tmp = new THREE.Vector2();
-  pts.onBeforeRender = (rr) => { rr.getDrawingBufferSize(tmp); m.uniforms.uPx.value = tmp.y / 900; };
+  // sizes were set for the FOV lens; a longer lens enlarges the stars along with the gas
+  pts.onBeforeRender = (rr, _s, cam) => { rr.getDrawingBufferSize(tmp); m.uniforms.uPx.value = tmp.y / 900 * Math.tan(FOV * Math.PI / 360) / Math.tan(cam.fov * Math.PI / 360); };
   return pts;
 }
 
@@ -556,10 +557,10 @@ function showPerf() {
 function fail(e) { $("status").textContent = "Could not load: " + e.message; console.error(e); }
 const MW_CREDIT = "Star and cloud positions in depth are modelled, not observed. Photo: NASA, STScI, Caltech/IPAC (Roman); processing A. Pagan, J. DePasquale, D. Fadda (STScI), R. Hurt (Caltech/IPAC), M. Rizzo (NASA-GSFC).";
 const SCENES = {
-  orion: { sceneDetail: true, gal: [209.0, -19.4], title: "Simulated Orion Nebula, fitted to the photo",
+  orion: { sceneDetail: true, photoH: 1.1445, gal: [209.0, -19.4], title: "Simulated Orion Nebula, fitted to the photo",
     blurb: "Turbulent blister cloud lit by the Trapezium stars, fitted to the Roman photo inside the dashed frame and simulated beyond it.",
     credit: "Simulated, not observed. Geometry after published Orion models (Trapezium in front of a carved molecular cloud, the Bar, the Veil). Photo: NASA, STScI, Caltech/IPAC (Roman); processing J. DePasquale, A. Pagan, D. Fadda (STScI), R. Hurt (Caltech/IPAC), M. Rizzo (NASA-GSFC). Background sky: NASA/Goddard Space Flight Center Scientific Visualization Studio (Deep Star Maps 2020); Gaia DR2: ESA/Gaia/DPAC." },
-  carina: { sceneDetail: true, gal: [287.6, -0.6], title: "Simulated Carina Nebula, fitted to the photo",
+  carina: { sceneDetail: true, photoH: 0.7113, gal: [287.6, -0.6], title: "Simulated Carina Nebula, fitted to the photo",
     blurb: "A blown-out bubble lit by the Trumpler 14/16 clusters, with a second cavity around the lower-right cluster, fitted to the Roman photo inside the dashed frame and simulated beyond it.",
     credit: "Simulated, not observed. Geometry is a simplified model of Carina's central bubble. Photo: NASA, STScI, Caltech/IPAC (Roman); processing J. DePasquale, A. Pagan, D. Fadda (STScI), R. Hurt (Caltech/IPAC), M. Rizzo (NASA-GSFC). Background sky: NASA/Goddard Space Flight Center Scientific Visualization Studio (Deep Star Maps 2020); Gaia DR2: ESA/Gaia/DPAC." },
   // measured 3D positions instead of a simulation (crab.js); shares the Milky Way scenes' lens and drawing loop
@@ -579,12 +580,15 @@ const mwKind = () => SCENES[sceneName].kind || "mw", mwMade = {};   // one rende
 let mw = null, mwOn = false;                      // the Milky Way renderer, made on first use; mwOn while one of its scenes shows
 const isMW = () => !!SCENES[sceneName].milkyWay;
 const homeDist = () => isMW() ? MW_HOME : D;
+// the lens that just fits the whole photo on the screen from the home view. The photo only lines up from its own
+// viewpoint, so a scene is brought closer with the lens, not by moving the camera. photoH: photo height, width = 1
+const photoFov = (aspect) => isMW() ? mwFov(aspect) : (2 * Math.atan(1.06 * Math.max(SCENES[sceneName].photoH / 2, 0.5 / aspect) / D) * 180) / Math.PI;
 let lens = "nebula";
-// the two kinds of scene are framed differently: a wide lens inside the nebula, a long lens on the star field
 function setLens() {
   const kind = isMW() ? mwKind() : "nebula", r = homeDist(), far = kind !== "nebula";
+  camera.fov = photoFov(camera.aspect); camera.updateProjectionMatrix();
   if (kind === lens) return; lens = kind;
-  camera.fov = far ? mwFov(camera.aspect) : FOV; camera.near = far ? 0.05 : 0.01; camera.updateProjectionMatrix();
+  camera.near = far ? 0.05 : 0.01; camera.updateProjectionMatrix();
   controls.minDistance = far ? 0.9 : 1.2; controls.maxDistance = 9;
   const o = camera.position.clone().sub(controls.target).normalize(); controls.target.set(0, 0, 0);
   if (!qs.has("dist")) camera.position.copy(o.multiplyScalar(r)); camera.lookAt(0, 0, 0);
@@ -879,7 +883,7 @@ async function loadScene(name) {
 function layout() {
   if (video.isRendering()) { video.place(); return; }
   const v = video.isOpen() ? video.view() : { w: innerWidth, h: innerHeight };
-  camera.aspect = v.w / v.h; camera.fov = v.fov || (isMW() ? mwFov(camera.aspect) : FOV);
+  camera.aspect = v.w / v.h; camera.fov = v.fov || photoFov(camera.aspect);
   camera.updateProjectionMatrix(); renderer.setSize(v.w, v.h); window.__force = true;
 }
 addEventListener("resize", () => layout());
