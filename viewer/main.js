@@ -24,7 +24,7 @@ controls.addEventListener("start", () => { dragging = true; clearTimeout(coastTi
 controls.addEventListener("end", () => { dragging = false; clearTimeout(coastTimer);
   coastTimer = setTimeout(() => { if (!dragging) { controls.enableDamping = false; controls.update(); controls.enableDamping = true; } }, 400); });
 controls.minDistance = 1.2; controls.maxDistance = 9;
-let auto = !qs.has("az"), t0 = performance.now();
+let auto = false, t0 = performance.now();
 // auto orbit circles the current focal point at the current distance, starting from the current angle
 const orbit = { r: D, az: 0, el: 0 };
 function startOrbit() {
@@ -532,7 +532,8 @@ function makeStars(meta, cat, volMat, vol) {
   const pts = new THREE.Points(g, m);
   pts.renderOrder = 100; pts.frustumCulled = false;
   const tmp = new THREE.Vector2();
-  pts.onBeforeRender = (rr) => { rr.getDrawingBufferSize(tmp); m.uniforms.uPx.value = tmp.y / 900; };
+  // sizes were set for the FOV lens; a longer lens enlarges the stars along with the gas
+  pts.onBeforeRender = (rr, _s, cam) => { rr.getDrawingBufferSize(tmp); m.uniforms.uPx.value = tmp.y / 900 * Math.tan(FOV * Math.PI / 360) / Math.tan(cam.fov * Math.PI / 360); };
   return pts;
 }
 
@@ -556,10 +557,10 @@ function showPerf() {
 function fail(e) { $("status").textContent = "Could not load: " + e.message; console.error(e); }
 const MW_CREDIT = "Star and cloud positions in depth are modelled, not observed. Photo: NASA, STScI, Caltech/IPAC (Roman); processing A. Pagan, J. DePasquale, D. Fadda (STScI), R. Hurt (Caltech/IPAC), M. Rizzo (NASA-GSFC).";
 const SCENES = {
-  orion: { sceneDetail: true, gal: [209.0, -19.4], title: "Simulated Orion Nebula, fitted to the photo",
+  orion: { sceneDetail: true, photoH: 1.1445, gal: [209.0, -19.4], title: "Simulated Orion Nebula, fitted to the photo",
     blurb: "Turbulent blister cloud lit by the Trapezium stars, fitted to the Roman photo inside the dashed frame and simulated beyond it.",
     credit: "Simulated, not observed. Geometry after published Orion models (Trapezium in front of a carved molecular cloud, the Bar, the Veil). Photo: NASA, STScI, Caltech/IPAC (Roman); processing J. DePasquale, A. Pagan, D. Fadda (STScI), R. Hurt (Caltech/IPAC), M. Rizzo (NASA-GSFC). Background sky: NASA/Goddard Space Flight Center Scientific Visualization Studio (Deep Star Maps 2020); Gaia DR2: ESA/Gaia/DPAC." },
-  carina: { sceneDetail: true, gal: [287.6, -0.6], title: "Simulated Carina Nebula, fitted to the photo",
+  carina: { sceneDetail: true, photoH: 0.7113, gal: [287.6, -0.6], title: "Simulated Carina Nebula, fitted to the photo",
     blurb: "A blown-out bubble lit by the Trumpler 14/16 clusters, with a second cavity around the lower-right cluster, fitted to the Roman photo inside the dashed frame and simulated beyond it.",
     credit: "Simulated, not observed. Geometry is a simplified model of Carina's central bubble. Photo: NASA, STScI, Caltech/IPAC (Roman); processing J. DePasquale, A. Pagan, D. Fadda (STScI), R. Hurt (Caltech/IPAC), M. Rizzo (NASA-GSFC). Background sky: NASA/Goddard Space Flight Center Scientific Visualization Studio (Deep Star Maps 2020); Gaia DR2: ESA/Gaia/DPAC." },
   // measured 3D positions instead of a simulation (crab.js); shares the Milky Way scenes' lens and drawing loop
@@ -579,15 +580,18 @@ const mwKind = () => SCENES[sceneName].kind || "mw", mwMade = {};   // one rende
 let mw = null, mwOn = false;                      // the Milky Way renderer, made on first use; mwOn while one of its scenes shows
 const isMW = () => !!SCENES[sceneName].milkyWay;
 const homeDist = () => isMW() ? MW_HOME : D;
+// the lens that just fits the whole photo on the screen from the home view. The photo only lines up from its own
+// viewpoint, so a scene is brought closer with the lens, not by moving the camera. photoH: photo height, width = 1
+const photoFov = (aspect) => isMW() ? mwFov(aspect) : (2 * Math.atan(1.06 * Math.max(SCENES[sceneName].photoH / 2, 0.5 / aspect) / D) * 180) / Math.PI;
 let lens = "nebula";
-// the two kinds of scene are framed differently: a wide lens inside the nebula, a long lens on the star field
 function setLens() {
   const kind = isMW() ? mwKind() : "nebula", r = homeDist(), far = kind !== "nebula";
+  camera.fov = photoFov(camera.aspect); camera.updateProjectionMatrix();
   if (kind === lens) return; lens = kind;
-  camera.fov = far ? mwFov(camera.aspect) : FOV; camera.near = far ? 0.05 : 0.01; camera.updateProjectionMatrix();
+  camera.near = far ? 0.05 : 0.01; camera.updateProjectionMatrix();
   controls.minDistance = far ? 0.9 : 1.2; controls.maxDistance = 9;
   const o = camera.position.clone().sub(controls.target).normalize(); controls.target.set(0, 0, 0);
-  if (!qs.has("dist")) camera.position.copy(o.multiplyScalar(r)); camera.lookAt(0, 0, 0); if (auto) startOrbit();
+  if (!qs.has("dist")) camera.position.copy(o.multiplyScalar(r)); camera.lookAt(0, 0, 0);
   for (const e of document.querySelectorAll("[data-for]")) e.hidden = !e.dataset.for.split(" ").includes(kind);
 }
 let cur = null, loadToken = 0; const detPromises = {};
@@ -600,7 +604,8 @@ const sceneDefault = (n) => SCENES[n].sceneDetail ? "scene" : DEFAULT_DETAIL;
 const hasSceneDetail = (n) => !!(SCENES[n].sceneDetail || SCENES[n].sceneDetailOpt);   // trained whole-scene detail available (default or option)
 const styleFor = (style, n) => !DETAIL[style] ? sceneDefault(n) : (DETAIL[style].scene && !hasSceneDetail(n)) ? DEFAULT_DETAIL : style;
 let userStyle = null;   // a style picked by hand (or ?dstyle=) is kept across scenes where it exists   // per-region detail, further trained on side views of each nebula (sim/side_train.py, GPU)
-let sceneName = "orion";
+const DEFAULT_SCENE = "ngc1514";
+let sceneName = DEFAULT_SCENE;
 // shared small-scale 3D detail (log-encoded 8-bit atlas, 16 slices per row), tiled across the volume
 function loadDetail(style) { return DETAIL[style].scene ? loadSceneDetail(sceneName).then((d) => d.fine) : loadTex3D(DETAIL[style].file.replace("{scene}", sceneName), DETAIL[style].mix ? 4 : 1); }
 // whole-scene detail (scene_train.py): one R^3 volume over |p| < box, stored as several 8-bit atlas PNGs, plus a fine tiled grain
@@ -778,15 +783,26 @@ function syncMW() {
   if (mwOn) window.__force = true;
 }
 
+// the photo's own viewpoint, at rest
+function goHome() {
+  auto = false; $("tour").classList.remove("on");
+  controls.enableDamping = false; controls.update(); controls.enableDamping = true;   // drop what is left of a drag
+  controls.target.set(0, 0, 0); camera.position.set(0, 0, homeDist()); controls.update();
+}
+
+// every scene opens still and head-on, like the photo; ?az= picks another opening view for the first one
+let firstLoad = true;
 async function loadScene(name) {
-  if (!SCENES[name]) name = "orion";
+  if (!SCENES[name]) name = DEFAULT_SCENE;
   const token = ++loadToken, info = SCENES[name]; sceneName = name; if (info.gal) orientSky(name);
   setLens();
+  if (!(firstLoad && qs.has("az"))) goHome();
+  firstLoad = false; controls.enabled = false;   // a drag on the loading screen would spoil the opening view
   $("scene").value = name; $("title").textContent = info.title; $("blurb").textContent = info.blurb; $("credit").textContent = info.credit;
   $("status").textContent = "Loading simulation…"; $("openRender").disabled = true;
   if (cur) { disposeScene(cur); cur = null; }
   if (mw) { mwOn = false; mw.clear(); }
-  const remember = () => { const u = new URL(location.href); u.searchParams.set("scene", name); history.replaceState(null, "", u); $("status").textContent = ""; $("openRender").disabled = false; };
+  const remember = () => { const u = new URL(location.href); u.searchParams.set("scene", name); history.replaceState(null, "", u); $("status").textContent = ""; $("openRender").disabled = false; controls.enabled = true; };
   if (info.milkyWay) {
     renderer.clear();
     mw = mwMade[mwKind()] ||= (info.kind === "crab" ? createCrab : createMilkyWay)(renderer); syncMW();
@@ -839,8 +855,7 @@ async function loadScene(name) {
   toggle("toggleSky", (on) => { sky.visible = on; window.__force = true; });
   if (qs.has("sky")) { $("toggleSky").classList.add("on"); sky.visible = true; }
   toggle("tour", (on) => { auto = on; if (on) startOrbit(); });
-  $("tour").classList.toggle("on", auto);
-  $("reset").addEventListener("click", () => { auto = false; $("tour").classList.remove("on"); camera.position.set(0, 0, homeDist()); controls.target.set(0, 0, 0); controls.update(); });
+  $("reset").addEventListener("click", goHome);
   controls.addEventListener("start", () => { auto = false; $("tour").classList.remove("on"); });
   $("scene").addEventListener("change", () => loadScene($("scene").value).catch(fail));
   $("quality").value = PERF.mode; $("quality").addEventListener("change", () => { PERF.mode = $("quality").value; window.__force = true; });
@@ -849,7 +864,7 @@ async function loadScene(name) {
   if (qs.has("bstr")) { $("bands").value = qs.get("bstr"); $("vBands").textContent = (+qs.get("bstr")).toFixed(1) + "×"; }
   if (qs.has("lstr")) { $("lanes").value = qs.get("lstr"); $("vLanes").textContent = (+qs.get("lstr")).toFixed(1) + "×"; }
   if (qs.has("damp")) { $("det").value = qs.get("damp"); $("vDet").textContent = (+qs.get("damp")).toFixed(1) + "×"; }
-  await loadScene(qs.get("scene") || "orion");
+  await loadScene(qs.get("scene") || DEFAULT_SCENE);
   if (qs.has("bench")) {               // timing: render the same frame repeatedly
     const gl = renderer.getContext(), px1 = new Uint8Array(4);
     for (let i = 0; i < 3; i++) { renderer.render(scene, camera); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px1); }
@@ -868,7 +883,7 @@ async function loadScene(name) {
 function layout() {
   if (video.isRendering()) { video.place(); return; }
   const v = video.isOpen() ? video.view() : { w: innerWidth, h: innerHeight };
-  camera.aspect = v.w / v.h; camera.fov = v.fov || (isMW() ? mwFov(camera.aspect) : FOV);
+  camera.aspect = v.w / v.h; camera.fov = v.fov || photoFov(camera.aspect);
   camera.updateProjectionMatrix(); renderer.setSize(v.w, v.h); window.__force = true;
 }
 addEventListener("resize", () => layout());
